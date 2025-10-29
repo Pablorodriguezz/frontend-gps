@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>GPS Tracker</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background-color: #f4f4f9; text-align: center; }
+        .container { padding: 20px; background: white; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h1 { color: #333; }
+        #status { margin-top: 15px; font-weight: bold; font-size: 1.1em; min-height: 2em; }
+        .status-ok { color: #28a745; }
+        .status-wait { color: #ffc107; }
+        .status-error { color: #dc3545; }
+        .log-entry { font-family: monospace; font-size: 12px; text-align: left; border-bottom: 1px solid #eee; padding: 5px 0; }
+        #log-container { max-height: 150px; overflow-y: auto; background: #fafafa; border: 1px solid #ddd; padding: 10px; margin-top: 20px; width: 90%; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Tracker GPS HORECA</h1>
+        <p>Tracking activo para: <b id="currentId">Cargando...</b></p>
+        <p id="status" class="status-wait">Inicializando...</p>
+        <div id="log-container"><div id="log"></div></div>
+    </div>
+    <script>
+        // ======================================================================
+        //                  ¡¡¡ATENCIÓN!!!
+        // Asegúrate de que esta URL sea la correcta después de corregir tu
+        // index.js (quitando el /api de la ruta)
+        const API_URL = "https://gps-tablet.vercel.app/api/reportar_ubicacion";
+        const INTERVALO_DE_REPORTE = 180000; // 3 minutos
+        // ======================================================================
+
+        // ... El resto del código JavaScript no cambia ...
+        const statusEl = document.getElementById('status');
+        const logEl = document.getElementById('log');
+        const currentIdEl = document.getElementById('currentId');
+        let idComercial = '';
+
+        window.onload = function() {
+            const params = new URLSearchParams(window.location.search);
+            idComercial = params.get('id');
+            if (!idComercial) {
+                const errorMsg = 'Error: No se especificó ID en la URL.';
+                currentIdEl.textContent = 'ERROR';
+                statusEl.textContent = errorMsg;
+                statusEl.className = 'status-error';
+                alert(errorMsg + "\nEjemplo de URL: .../tracker.html?id=COM001");
+                return;
+            }
+            currentIdEl.textContent = idComercial;
+            statusEl.textContent = 'ID cargado. Iniciando primer reporte.';
+            statusEl.className = 'status-wait';
+            obtenerYReportar();
+            setInterval(obtenerYReportar, INTERVALO_DE_REPORTE);
+        };
+        async function reportarUbicacion(latitud, longitud) {
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ idComercial, latitud, longitud })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Error desconocido');
+                const logMessage = `✅ [${new Date().toLocaleTimeString()}] Ubicación enviada.`;
+                statusEl.textContent = `Último reporte exitoso. Próximo en ${INTERVALO_DE_REPORTE / 60000} min.`;
+                statusEl.className = 'status-ok';
+                agregarAlLog(logMessage);
+            } catch (error) {
+                const logMessage = `❌ [${new Date().toLocaleTimeString()}] Error: ${error.message}`;
+                statusEl.textContent = `Error al enviar: ${error.message}`;
+                statusEl.className = 'status-error';
+                agregarAlLog(logMessage, true);
+            }
+        }
+        function obtenerYReportar() {
+            statusEl.textContent = 'Obteniendo ubicación GPS...';
+            statusEl.className = 'status-wait';
+            if (!navigator.geolocation) {
+                const errorMsg = 'Geolocalización no soportada.';
+                statusEl.textContent = errorMsg;
+                statusEl.className = 'status-error';
+                agregarAlLog(errorMsg, true);
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (position) => { reportarUbicacion(position.coords.latitude, position.coords.longitude); },
+                (error) => {
+                    const errorMsg = `Error al obtener GPS: ${error.message}`;
+                    statusEl.textContent = errorMsg;
+                    statusEl.className = 'status-error';
+                    agregarAlLog(errorMsg, true);
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
+        function agregarAlLog(mensaje, esError = false) {
+             const entry = document.createElement('div');
+             entry.className = 'log-entry';
+             if (esError) entry.style.color = 'red';
+             entry.textContent = mensaje;
+             logEl.prepend(entry);
+        }
+    </script>
+</body>
+</html>
